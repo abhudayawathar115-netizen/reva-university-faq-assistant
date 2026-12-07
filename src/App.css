@@ -1,0 +1,28 @@
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.welcome-card {
+  max-width: 36rem;
+  width: 100%;
+  padding: 2rem;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  text-align: center;
+}
+
+.welcome-card h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.75rem;
+  color: #111827;
+}
+
+.welcome-card p {
+  margin: 0;
+  color: #4b5563;
+}
