@@ -1,1 +1,3 @@
-question,answer,category,source_url,approval_status
+
+question,answer,category_name,source_url,approval_status
+
