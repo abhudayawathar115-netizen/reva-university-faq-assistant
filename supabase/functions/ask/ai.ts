@@ -1,3 +1,4 @@
+
 import { SYSTEM_PROMPT } from "./prompt.ts";
 import { retrieveRelevantContext } from "./rag.ts";
 
@@ -19,13 +20,11 @@ const OUT_OF_SCOPE_MESSAGE =
 const CLARIFICATION_MESSAGE =
   "Could you please clarify which REVA University program or process you are asking about (for example, undergraduate admissions, postgraduate admissions, scholarships, fees, or semester examinations)?";
 
-const REVA_DOMAIN_TERMS = [
-  "reva",
-  "university",
+// Terms that indicate an actual REVA University topic.
+// Generic words such as "student", "university", and "REVA"
+// are deliberately excluded.
+const REVA_TOPIC_TERMS = [
   "campus",
-  "college",
-  "student",
-  "students",
   "faculty",
   "dean",
   "registrar",
@@ -48,8 +47,8 @@ const REVA_DOMAIN_TERMS = [
   "b.com",
   "llb",
   "phd",
-  "ug",
-  "pg",
+  "undergraduate",
+  "postgraduate",
   "program",
   "programs",
   "programme",
@@ -109,8 +108,14 @@ const REVA_DOMAIN_TERMS = [
   "labs",
   "yelahanka",
   "kattigenahalli",
+  "club",
+  "clubs",
+  "events",
+  "fest",
 ];
 
+// These terms indicate that the student has provided
+// enough detail to avoid a generic clarification.
 const SPECIFIC_QUALIFIER_TERMS = [
   "btech",
   "b.tech",
@@ -146,18 +151,18 @@ const SPECIFIC_QUALIFIER_TERMS = [
 ];
 
 const AMBIGUOUS_PATTERNS = [
-  /\beligibility\b/,
-  /\bdeadlines?\b/,
-  /\blast dates?\b/,
-  /\bschedules?\b/,
-  /\btimetables?\b/,
-  /\bfees?\b/,
-  /\brules?\b/,
-  /\bdocuments?\b/,
-  /\bhow do i apply\b/,
-  /\bhow to apply\b/,
-  /\badmission\b/,
-  /\badmissions\b/,
+  /\beligibility\b/i,
+  /\bdeadlines?\b/i,
+  /\blast dates?\b/i,
+  /\bschedules?\b/i,
+  /\btimetables?\b/i,
+  /\bfees?\b/i,
+  /\brules?\b/i,
+  /\bdocuments?\b/i,
+  /\bhow do i apply\b/i,
+  /\bhow to apply\b/i,
+  /\badmission\b/i,
+  /\badmissions\b/i,
 ];
 
 function getGeminiApiKey(): string | undefined {
@@ -166,40 +171,51 @@ function getGeminiApiKey(): string | undefined {
       Deno?: { env?: { get?: (key: string) => string | undefined } };
     }
   ).Deno?.env?.get;
+
   if (typeof denoGet === "function") {
     return denoGet("GEMINI_API_KEY");
   }
+
   if (typeof process !== "undefined" && process.env) {
     return process.env.GEMINI_API_KEY;
   }
+
   return undefined;
 }
 
+function containsTerm(question: string, term: string): boolean {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  return new RegExp(
+    `(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`,
+    "i",
+  ).test(question);
+}
+
 function isRevaRelatedQuestion(question: string): boolean {
-  const normalized = question.toLowerCase();
-  return REVA_DOMAIN_TERMS.some((term) => {
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(
-      normalized,
-    );
-  });
+  return REVA_TOPIC_TERMS.some((term) =>
+    containsTerm(question, term),
+  );
 }
 
 function isAmbiguousUniversityQuestion(question: string): boolean {
   const normalized = question.toLowerCase().trim();
+
   const hasQualifier = SPECIFIC_QUALIFIER_TERMS.some((term) =>
-    normalized.includes(term),
+    containsTerm(normalized, term),
   );
+
   if (hasQualifier) {
     return false;
   }
 
   const wordCount = normalized.split(/\s+/).filter(Boolean).length;
-  const matchesAmbiguousTopic = AMBIGUOUS_PATTERNS.some((pattern) =>
-    pattern.test(normalized),
+
+  const matchesAmbiguousTopic = AMBIGUOUS_PATTERNS.some(
+    (pattern) => pattern.test(normalized),
   );
 
-  return matchesAmbiguousTopic && wordCount <= 8;
+  return matchesAmbiguousTopic && wordCount <= 10;
 }
 
 function notFoundResponse(answer = NOT_FOUND_MESSAGE): AIResponse {
@@ -231,13 +247,20 @@ export async function generateGroundedAnswer(
       item.url?.trim(),
   );
 
+  // Never call Gemini when verified context is unavailable.
   if (approvedContexts.length === 0) {
-    if (!isRevaRelatedQuestion(question)) {
-      return notFoundResponse(OUT_OF_SCOPE_MESSAGE);
-    }
+    // Check ambiguity first so short questions like
+    // "How do I apply?" can request clarification.
     if (isAmbiguousUniversityQuestion(question)) {
       return needsClarificationResponse();
     }
+
+    // Do not treat the words "REVA", "university",
+    // or "student" alone as proof of relevance.
+    if (!isRevaRelatedQuestion(question)) {
+      return notFoundResponse(OUT_OF_SCOPE_MESSAGE);
+    }
+
     return notFoundResponse(NOT_FOUND_MESSAGE);
   }
 
