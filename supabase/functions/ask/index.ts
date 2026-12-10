@@ -297,11 +297,12 @@ export default {
           throw assistantMessageError;
         }
 
-        return jsonResponse({
+               return jsonResponse({
+          chat_id: activeChatId,
           answer: aiResponse.answer,
           sources: aiResponse.sources,
           status: aiResponse.status,
-        });
+        }); 
       } catch (error) {
         console.error("Ask function error:", error);
 

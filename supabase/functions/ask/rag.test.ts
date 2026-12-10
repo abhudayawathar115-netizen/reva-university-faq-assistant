@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { retrieveRelevantContext } from "./rag.ts";
 
 const testRecords = [
@@ -28,36 +29,60 @@ const tests = [
   {
     name: "Approved FAQ",
     question: "Is campus Wi-Fi available?",
-    expected: 1,
+    expectedTitles: ["Campus Wi-Fi"],
   },
   {
     name: "Pending FAQ",
     question: "What are hostel facilities?",
-    expected: 0,
+    expectedTitles: [],
   },
   {
     name: "Rejected FAQ",
     question: "Tell me admission information",
-    expected: 0,
+    expectedTitles: [],
   },
   {
     name: "Irrelevant question",
     question: "What is the weather today?",
-    expected: 0,
+    expectedTitles: [],
   },
 ];
 
+let passed = 0;
+let failed = 0;
+
 for (const test of tests) {
-  const result = retrieveRelevantContext(
-    test.question,
-    testRecords,
-  );
+  try {
+    const result = retrieveRelevantContext(
+      test.question,
+      testRecords,
+    );
 
-  const passed = result.length === test.expected;
+    const actualTitles = result.map((item) => item.title);
 
-  console.log(
-    `${passed ? "PASS" : "FAIL"} - ${test.name}`,
-  );
+    assert.deepEqual(
+      actualTitles,
+      test.expectedTitles,
+      `Unexpected retrieval results for ${test.name}`,
+    );
 
-  console.log("Retrieved records:", result.length);
+    console.log(`PASS - ${test.name}`);
+    passed++;
+  } catch (error) {
+    console.error(`FAIL - ${test.name}`);
+    console.error(error);
+    failed++;
+  }
+}
+
+console.log("\n========== TEST SUMMARY ==========");
+console.log(`Passed: ${passed}`);
+console.log(`Failed: ${failed}`);
+console.log(`Total: ${tests.length}`);
+
+if (failed > 0) {
+  console.error("\nRAG TESTS FAILED.");
+  process.exitCode = 1;
+} else {
+  console.log("\nALL RAG TESTS PASSED.");
 }

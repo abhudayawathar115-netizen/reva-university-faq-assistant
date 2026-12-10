@@ -164,7 +164,8 @@ export async function askQuestion(question, chatId = null) {
     throw new Error(message);
   }
 
-  return {
+    return {
+    chat_id: payload.chat_id,
     answer: payload.answer,
     sources: Array.isArray(payload.sources) ? payload.sources : [],
     status: payload.status,

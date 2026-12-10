@@ -91,8 +91,8 @@ export function ChatbotPage() {
       setOptimisticMessages([]);
 
       // If this started a brand-new chat, select the latest updated thread
-      if (!activeChatId && updatedHistory.length > 0) {
-        setSearchParams({ chatId: updatedHistory[0].id });
+           if (!activeChatId && result?.chat_id) {
+        setSearchParams({ chatId: result.chat_id });
       }
 
       if (!activeChatId && updatedHistory.length === 0 && result) {
