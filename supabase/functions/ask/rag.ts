@@ -17,6 +17,8 @@ const STOP_WORDS = new Set([
   "your", "about", "please", "tell",
 ]);
 
+const GENERIC_BRAND_WORDS = new Set(["reva", "university"]);
+
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
@@ -31,7 +33,15 @@ function calculateScore(
   question: string,
   record: KnowledgeRecord,
 ): number {
-  const questionWords = new Set(tokenize(question));
+  const allQuestionWords = tokenize(question);
+  const specificWords = allQuestionWords.filter(
+    (word) => !GENERIC_BRAND_WORDS.has(word),
+  );
+  // Ignore generic brand terms when specific topic words are present
+  // so off-topic queries mentioning "REVA University" do not match random FAQs.
+  const questionWords = new Set(
+    specificWords.length > 0 ? specificWords : allQuestionWords,
+  );
 
   const recordWords = new Set(
     tokenize(`${record.title} ${record.content}`),
