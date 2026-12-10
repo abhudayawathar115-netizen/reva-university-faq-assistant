@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
@@ -11,6 +12,7 @@ import {
   MessageSquareHeart,
   ShieldCheck,
   Sparkles,
+  Star,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -27,6 +29,7 @@ const STUDENT_NAV = [
 const ADMIN_NAV = [
   { to: '/admin', label: 'Admin Overview', icon: ShieldCheck, end: true },
   { to: '/admin/faqs', label: 'FAQ Management', icon: FileCheck2 },
+  { to: '/admin/feedback', label: 'Feedback Management', icon: Star },
 ];
 
 export function AppLayout() {
@@ -40,10 +43,9 @@ export function AppLayout() {
   };
 
   const navLinkClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${
-      isActive
-        ? 'bg-[#A78BFA]/15 text-[#A78BFA] border border-[#A78BFA]/25 shadow-xs'
-        : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
+    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${isActive
+      ? 'bg-[#A78BFA]/15 text-[#A78BFA] border border-[#A78BFA]/25 shadow-xs'
+      : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
     }`;
 
   const SidebarContent = () => (
@@ -123,7 +125,7 @@ export function AppLayout() {
         )}
       </nav>
 
-      {/* Mock Mode Role Preview Switcher (only active when Supabase env is not set) */}
+      {/* Mock Mode Role Preview Switcher */}
       {isMockMode && (
         <div className="mx-3 mb-3 p-3 rounded-xl bg-[#171B29] border border-[#7C9EFF]/25 space-y-2">
           <div className="flex items-center justify-between">
@@ -143,11 +145,10 @@ export function AppLayout() {
                 navigate('/dashboard');
                 setMobileOpen(false);
               }}
-              className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                !isAdmin
+              className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${!isAdmin
                   ? 'bg-[#A78BFA] text-[#090B12] font-semibold'
                   : 'bg-[#090B12] text-slate-300 hover:text-white'
-              }`}
+                }`}
             >
               Student
             </button>
@@ -158,11 +159,10 @@ export function AppLayout() {
                 navigate('/admin');
                 setMobileOpen(false);
               }}
-              className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                isAdmin
+              className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${isAdmin
                   ? 'bg-[#A78BFA] text-[#090B12] font-semibold'
                   : 'bg-[#090B12] text-slate-300 hover:text-white'
-              }`}
+                }`}
             >
               Admin
             </button>
@@ -216,7 +216,6 @@ export function AppLayout() {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar (Mobile + Context strip) */}
         <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 bg-[#090B12]/90 backdrop-blur-md border-b border-white/[0.07] flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button

@@ -1,3 +1,4 @@
+
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AppLayout } from './components/layout/AppLayout';
@@ -11,6 +12,7 @@ import { ChatHistoryPage } from './pages/student/ChatHistoryPage';
 import { FeedbackPage } from './pages/student/FeedbackPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminFaqManagementPage } from './pages/admin/AdminFaqManagementPage';
+import { AdminFeedbackManagementPage } from './pages/admin/AdminFeedbackManagementPage';
 
 function App() {
   return (
@@ -45,11 +47,21 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/admin/faqs"
               element={
                 <ProtectedRoute requireAdmin>
                   <AdminFaqManagementPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin/feedback"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <AdminFeedbackManagementPage />
                 </ProtectedRoute>
               }
             />
