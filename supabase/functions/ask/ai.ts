@@ -166,23 +166,22 @@ const AMBIGUOUS_PATTERNS = [
 ];
 
 function getGeminiApiKey(): string | undefined {
-  const denoGet = (
-    globalThis as {
-      Deno?: { env?: { get?: (key: string) => string | undefined } };
-    }
-  ).Deno?.env?.get;
+  const runtime = globalThis as typeof globalThis & {
+    Deno?: {
+      env?: {
+        get?: (key: string) => string | undefined;
+      };
+    };
+    process?: {
+      env?: Record<string, string | undefined>;
+    };
+  };
 
-  if (typeof denoGet === "function") {
-    return denoGet("GEMINI_API_KEY");
-  }
-
-  if (typeof process !== "undefined" && process.env) {
-    return process.env.GEMINI_API_KEY;
-  }
-
-  return undefined;
+  return (
+    runtime.Deno?.env?.get?.("GEMINI_API_KEY") ??
+    runtime.process?.env?.GEMINI_API_KEY
+  );
 }
-
 function containsTerm(question: string, term: string): boolean {
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -333,26 +332,48 @@ For not_found or needs_clarification, sources must be [].
     },
   };
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify(requestBody),
-    },
-  );
 
-  if (!response.ok) {
+  const maxAttempts = 3;
+  let response: Response | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify(requestBody),
+      },
+    );
+
+    if (response.ok) {
+      break;
+    }
+
     const errorDetails = await response.text();
     console.error("Gemini API error:", errorDetails);
 
-    throw new Error(
-      `Gemini API request failed: ${response.status}`,
-    );
+    const retryableStatuses = [429, 500, 502, 503, 504];
+
+    if (!retryableStatuses.includes(response.status) || attempt === maxAttempts) {
+      throw new Error(
+        `Gemini API request failed: ${response.status}`,
+      );
+    }
+
+    const delay = attempt * 1500;
+    console.log(`Gemini retry ${attempt}/${maxAttempts - 1} after ${delay}ms`);
+
+    await new Promise((resolve) => setTimeout(resolve, delay));
   }
+
+  if (!response || !response.ok) {
+    throw new Error("Gemini API unavailable after retries.");
+  }
+
 
   const result = await response.json();
 
