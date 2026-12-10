@@ -1,72 +1,14 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
-import { MOCK_CHATS, MOCK_DOCUMENTS, MOCK_FAQS } from '../mocks/mockData';
+import { MOCK_CHATS } from '../mocks/mockData';
+
+const ASSISTANT_UNAVAILABLE_MESSAGE =
+  'Our AI assistant is temporarily unavailable. Please try again later or browse the approved REVA University FAQs.';
 
 // In-memory mock store for active demo chat threads
 let mockChatsStore = MOCK_CHATS.map((chat) => ({
   ...chat,
   messages: chat.messages.map((msg) => ({ ...msg })),
 }));
-
-/**
- * Generates an illustrative mock response strictly simulating the `docs/api-contract.md`
- * grounding behavior (`supported`, `needs_clarification`, `not_found`) when backend
- * Edge Functions are not yet connected.
- */
-function buildMockAskResponse(question) {
-  const normalized = question.toLowerCase();
-
-  if (
-    normalized.length < 18 ||
-    normalized === 'what are the eligibility rules?' ||
-    normalized.includes('eligibility') && !normalized.includes('admission') && !normalized.includes('scholarship')
-  ) {
-    return {
-      answer:
-        'Could you clarify which program or process you are asking about (for example, undergraduate admissions, postgraduate admissions, scholarships, or semester examinations)?',
-      sources: [],
-      status: 'needs_clarification',
-    };
-  }
-
-  const approvedFaqs = MOCK_FAQS.filter((f) => f.approval_status === 'approved');
-  const keywords = normalized
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((word) => word.length > 3);
-
-  const matchedFaq = approvedFaqs.find((faq) => {
-    const haystack = `${faq.question} ${faq.answer}`.toLowerCase();
-    return keywords.some((kw) => haystack.includes(kw));
-  });
-
-  if (matchedFaq) {
-    const sources = [];
-    if (matchedFaq.source_url) {
-      sources.push({
-        title: matchedFaq.question,
-        url: matchedFaq.source_url,
-      });
-    } else if (MOCK_DOCUMENTS[0]) {
-      sources.push({
-        title: MOCK_DOCUMENTS[0].title,
-        url: MOCK_DOCUMENTS[0].file_url,
-      });
-    }
-
-    return {
-      answer: matchedFaq.answer,
-      sources,
-      status: 'supported',
-    };
-  }
-
-  return {
-    answer:
-      'I could not find verified university information on that topic in our approved knowledge base. Please check the official REVA University website or contact the university administration office directly.',
-    sources: [],
-    status: 'not_found',
-  };
-}
 
 /**
  * Shared contract function: askQuestion(question, chatId)
@@ -84,50 +26,7 @@ export async function askQuestion(question, chatId = null) {
   }
 
   if (!isSupabaseConfigured || !supabase) {
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    const response = buildMockAskResponse(trimmed);
-    const now = new Date().toISOString();
-
-    let targetChat = chatId
-      ? mockChatsStore.find((c) => c.id === chatId)
-      : null;
-
-    if (!targetChat) {
-      targetChat = {
-        id: chatId || `chat-${Date.now()}`,
-        user_id: '11111111-1111-4111-8111-111111111111',
-        title: trimmed.length > 48 ? `${trimmed.slice(0, 48)}...` : trimmed,
-        created_at: now,
-        updated_at: now,
-        messages: [],
-      };
-      mockChatsStore = [targetChat, ...mockChatsStore];
-    }
-
-    const userMsg = {
-      id: `msg-${Date.now()}-u`,
-      chat_id: targetChat.id,
-      role: 'user',
-      content: trimmed,
-      sources: null,
-      status: null,
-      created_at: now,
-    };
-
-    const assistantMsg = {
-      id: `msg-${Date.now()}-a`,
-      chat_id: targetChat.id,
-      role: 'assistant',
-      content: response.answer,
-      sources: response.sources,
-      status: response.status,
-      created_at: new Date(Date.now() + 500).toISOString(),
-    };
-
-    targetChat.messages = [...targetChat.messages, userMsg, assistantMsg];
-    targetChat.updated_at = assistantMsg.created_at;
-
-    return response;
+    throw new Error(ASSISTANT_UNAVAILABLE_MESSAGE);
   }
 
   const {
@@ -142,32 +41,43 @@ export async function askQuestion(question, chatId = null) {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-  const res = await fetch(`${supabaseUrl}/functions/v1/ask`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.access_token}`,
-      apikey: supabaseAnonKey,
-    },
-    body: JSON.stringify({
-      question: trimmed,
-      chat_id: chatId ?? null,
-    }),
-  });
+  let res;
+  try {
+    res = await fetch(`${supabaseUrl}/functions/v1/ask`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: supabaseAnonKey,
+      },
+      body: JSON.stringify({
+        question: trimmed,
+        chat_id: chatId ?? null,
+      }),
+    });
+  } catch {
+    throw new Error(ASSISTANT_UNAVAILABLE_MESSAGE);
+  }
 
   const payload = await res.json().catch(() => null);
 
   if (!res.ok) {
-    const message =
-      payload?.error?.message ||
-      `Request failed (${res.status}). Please try again.`;
-    throw new Error(message);
+    throw new Error(ASSISTANT_UNAVAILABLE_MESSAGE);
   }
 
-    return {
+  if (
+    typeof payload?.chat_id !== 'string' ||
+    typeof payload.answer !== 'string' ||
+    !Array.isArray(payload.sources) ||
+    !['supported', 'not_found', 'needs_clarification'].includes(payload.status)
+  ) {
+    throw new Error(ASSISTANT_UNAVAILABLE_MESSAGE);
+  }
+
+  return {
     chat_id: payload.chat_id,
     answer: payload.answer,
-    sources: Array.isArray(payload.sources) ? payload.sources : [],
+    sources: payload.sources,
     status: payload.status,
   };
 }
